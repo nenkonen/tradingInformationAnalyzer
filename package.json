@@ -1,0 +1,13 @@
+{
+  "name": "stocks-analysis-page",
+  "version": "1.0.0",
+  "description": "Stocks analysis web app",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "express": "^4.19.2",
+    "multer": "^2.2.0"
+  }
+}

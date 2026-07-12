@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Trade History</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <nav class="site-nav">
+      <a href="index.html">Home</a>
+      <a href="current-trades.html">Current Trades</a>
+      <a href="potential-trades.html">Potential Trades</a>
+      <a href="trade-history.html" class="active">Trade History</a>
+    </nav>
+    <h1>Trade History</h1>
+
+    <div class="table-wrapper">
+      <table id="history-table" class="stock-table">
+        <thead>
+          <tr>
+            <th>Ticker</th>
+            <th>Name</th>
+            <th>Direction</th>
+            <th>Entry Price</th>
+            <th>Closed Price</th>
+            <th>Result</th>
+            <th>Closed</th>
+          </tr>
+        </thead>
+        <tbody id="history-table-body"></tbody>
+      </table>
+    </div>
+    <p id="empty-message" class="empty-message" hidden>No closed trades yet. Close an open trade from Current Trades to see it here.</p>
+  </div>
+
+  <script src="modal.js"></script>
+  <script src="trade-history.js"></script>
+</body>
+</html>

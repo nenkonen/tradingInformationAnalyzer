@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Potential Trades</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <nav class="site-nav">
+      <a href="index.html">Home</a>
+      <a href="current-trades.html">Current Trades</a>
+      <a href="potential-trades.html" class="active">Potential Trades</a>
+      <a href="trade-history.html">Trade History</a>
+    </nav>
+    <h1>Potential Trades</h1>
+
+    <section class="upload-bar">
+      <label class="upload-btn" for="file-input">
+        <span>Upload Excel File</span>
+        <input type="file" id="file-input" accept=".xlsx,.xls">
+      </label>
+      <span id="upload-status" class="upload-status"></span>
+    </section>
+
+    <section id="list-view" class="view">
+      <div id="upload-list" class="upload-list"></div>
+      <p id="empty-message" class="empty-message">No uploads yet. Upload an Excel file to get started.</p>
+    </section>
+
+    <section id="sheet-view" class="view" hidden>
+      <button type="button" class="text-button" id="back-to-list">&larr; Back to uploads</button>
+      <h2 id="sheet-view-title" class="view-title"></h2>
+      <div class="sheet-buttons" id="sheet-buttons"></div>
+    </section>
+
+    <section id="table-view" class="view" hidden>
+      <button type="button" class="text-button" id="back-to-sheets">&larr; Back to sheets</button>
+      <h2 id="table-view-title" class="view-title"></h2>
+      <div class="table-wrapper">
+        <table id="stocks-table" class="stock-table">
+          <thead>
+            <tr>
+              <th class="star-col"></th>
+              <th>Ticker</th>
+              <th>Name</th>
+              <th>Price</th>
+              <th>Signal</th>
+              <th>Analysis</th>
+            </tr>
+          </thead>
+          <tbody id="stocks-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="modal.js"></script>
+  <script src="potential-trades.js"></script>
+</body>
+</html>
