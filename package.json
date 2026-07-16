@@ -2,8 +2,14 @@
   "name": "stocks-analysis-page",
   "version": "1.0.0",
   "description": "Stocks analysis web app",
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "db:setup": "node scripts/init-db.js",
+    "db:migrate-json": "node scripts/migrate-json-to-sqlite.js",
+    "db:backfill-upload-stocks": "node scripts/backfill-upload-stocks.js"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
