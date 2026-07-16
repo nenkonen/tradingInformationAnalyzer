@@ -1,17 +1,14 @@
 const express = require('express');
 const path = require('path');
-const fs = require('fs');
 const multer = require('multer');
 const ExcelJS = require('exceljs');
+const db = require('./db');
+const { flattenSheetsToStockRows } = require('./uploadStocks');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const DATA_DIR = path.join(__dirname, 'data', 'uploads');
-const OPEN_TRADES_FILE = path.join(__dirname, 'data', 'open-trades.json');
-const HISTORY_FILE = path.join(__dirname, 'data', 'trade-history.json');
 const DIRECTIONS = ['Long', 'Short'];
-fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -73,20 +70,94 @@ function isValidId(id) {
   return /^[0-9]+$/.test(id);
 }
 
-function readJsonFile(filePath) {
-  if (!fs.existsSync(filePath)) return [];
-  return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-}
-
-function writeJsonFile(filePath, list) {
-  fs.writeFileSync(filePath, JSON.stringify(list));
-}
-
 function computeResultPercent(direction, entryPrice, closedPrice) {
   const diffRatio = direction === 'Short'
     ? (entryPrice - closedPrice) / entryPrice
     : (closedPrice - entryPrice) / entryPrice;
   return Math.round(diffRatio * 100 * 100) / 100;
+}
+
+function openTradeRowToJson(row) {
+  return {
+    ticker: row.ticker,
+    name: row.name,
+    price: row.price,
+    signal: row.signal,
+    analysis: row.analysis,
+    sheetName: row.sheet_name,
+    direction: row.direction,
+    entryPrice: Number(row.entry_price),
+    openedAt: row.opened_at,
+  };
+}
+
+function historyRowToJson(row) {
+  return {
+    ticker: row.ticker,
+    name: row.name,
+    signal: row.signal,
+    analysis: row.analysis,
+    sheetName: row.sheet_name,
+    direction: row.direction,
+    entryPrice: Number(row.entry_price),
+    closedPrice: Number(row.closed_price),
+    resultPercent: Number(row.result_percent),
+    openedAt: row.opened_at,
+    closedAt: row.closed_at,
+  };
+}
+
+const insertOpenTradeStmt = db.prepare(`
+  INSERT INTO open_trades (ticker, name, price, signal, analysis, sheet_name, direction, entry_price, opened_at)
+  VALUES (@ticker, @name, @price, @signal, @analysis, @sheetName, @direction, @entryPrice, @openedAt)
+  ON CONFLICT(ticker) DO UPDATE SET
+    name = excluded.name, price = excluded.price, signal = excluded.signal,
+    analysis = excluded.analysis, sheet_name = excluded.sheet_name,
+    direction = excluded.direction, entry_price = excluded.entry_price,
+    opened_at = excluded.opened_at
+`);
+
+const insertHistoryStmt = db.prepare(`
+  INSERT INTO trade_history (ticker, name, signal, analysis, sheet_name, direction, entry_price, closed_price, result_percent, opened_at, closed_at)
+  VALUES (@ticker, @name, @signal, @analysis, @sheetName, @direction, @entryPrice, @closedPrice, @resultPercent, @openedAt, @closedAt)
+`);
+
+const insertUploadStockStmt = db.prepare(`
+  INSERT INTO upload_stocks (upload_id, file_name, uploaded_at, sheet_name, ticker, name, price, signal, analysis)
+  VALUES (@uploadId, @fileName, @uploadedAt, @sheetName, @ticker, @name, @price, @signal, @analysis)
+`);
+
+function closeTradeTxn(key, closedPrice) {
+  db.exec('BEGIN');
+  try {
+    const trade = db.prepare('SELECT * FROM open_trades WHERE ticker = ?').get(key);
+    if (!trade) {
+      db.exec('ROLLBACK');
+      return null;
+    }
+    db.prepare('DELETE FROM open_trades WHERE ticker = ?').run(key);
+
+    const openTrade = openTradeRowToJson(trade);
+    const historyRecord = {
+      ticker: openTrade.ticker,
+      name: openTrade.name,
+      signal: openTrade.signal,
+      analysis: openTrade.analysis,
+      sheetName: openTrade.sheetName,
+      direction: openTrade.direction,
+      entryPrice: openTrade.entryPrice,
+      closedPrice,
+      resultPercent: computeResultPercent(openTrade.direction, openTrade.entryPrice, closedPrice),
+      openedAt: openTrade.openedAt,
+      closedAt: new Date().toISOString(),
+    };
+    insertHistoryStmt.run(historyRecord);
+    db.exec('COMMIT');
+    return historyRecord;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
 }
 
 app.use(express.json());
@@ -117,35 +188,33 @@ app.post('/api/uploads', (req, res) => {
     }
 
     const id = Date.now().toString();
-    const record = {
-      id,
-      fileName: req.file.originalname,
-      uploadedAt: new Date().toISOString(),
-      sheets,
-    };
+    const fileName = req.file.originalname;
+    const uploadedAt = new Date().toISOString();
 
-    fs.writeFileSync(path.join(DATA_DIR, `${id}.json`), JSON.stringify(record));
+    db.prepare('INSERT INTO uploads (id, file_name, uploaded_at, sheets) VALUES (?, ?, ?, ?)')
+      .run(id, fileName, uploadedAt, JSON.stringify(sheets));
+
+    for (const row of flattenSheetsToStockRows(id, fileName, uploadedAt, sheets)) {
+      insertUploadStockStmt.run(row);
+    }
+
     res.json({
-      id: record.id,
-      fileName: record.fileName,
-      uploadedAt: record.uploadedAt,
+      id,
+      fileName,
+      uploadedAt,
       sheetNames: Object.keys(sheets),
     });
   });
 });
 
 app.get('/api/uploads', (req, res) => {
-  const files = fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.json'));
-  const records = files.map((f) => {
-    const record = JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf-8'));
-    return {
-      id: record.id,
-      fileName: record.fileName,
-      uploadedAt: record.uploadedAt,
-      sheetNames: Object.keys(record.sheets),
-    };
-  });
-  records.sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
+  const rows = db.prepare('SELECT id, file_name, uploaded_at, sheets FROM uploads ORDER BY uploaded_at DESC').all();
+  const records = rows.map((row) => ({
+    id: row.id,
+    fileName: row.file_name,
+    uploadedAt: row.uploaded_at,
+    sheetNames: Object.keys(JSON.parse(row.sheets || '{}')),
+  }));
   res.json(records);
 });
 
@@ -153,18 +222,21 @@ app.get('/api/uploads/:id', (req, res) => {
   if (!isValidId(req.params.id)) {
     return res.status(400).json({ error: 'Invalid id' });
   }
-  const filePath = path.join(DATA_DIR, `${req.params.id}.json`);
-  if (!fs.existsSync(filePath)) {
+  const row = db.prepare('SELECT * FROM uploads WHERE id = ?').get(req.params.id);
+  if (!row) {
     return res.status(404).json({ error: 'Not found' });
   }
-  const record = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-  res.json(record);
+  res.json({
+    id: row.id,
+    fileName: row.file_name,
+    uploadedAt: row.uploaded_at,
+    sheets: JSON.parse(row.sheets),
+  });
 });
 
 app.get('/api/trades', (req, res) => {
-  const list = readJsonFile(OPEN_TRADES_FILE);
-  list.sort((a, b) => new Date(b.openedAt) - new Date(a.openedAt));
-  res.json(list);
+  const rows = db.prepare('SELECT * FROM open_trades ORDER BY opened_at DESC').all();
+  res.json(rows.map(openTradeRowToJson));
 });
 
 app.post('/api/trades', (req, res) => {
@@ -193,9 +265,7 @@ app.post('/api/trades', (req, res) => {
     openedAt: new Date().toISOString(),
   };
 
-  const list = readJsonFile(OPEN_TRADES_FILE).filter((t) => t.ticker !== key);
-  list.push(record);
-  writeJsonFile(OPEN_TRADES_FILE, list);
+  insertOpenTradeStmt.run(record);
   res.json(record);
 });
 
@@ -206,38 +276,16 @@ app.post('/api/trades/:ticker/close', (req, res) => {
     return res.status(400).json({ error: 'Closed price must be a positive number' });
   }
 
-  const openTrades = readJsonFile(OPEN_TRADES_FILE);
-  const trade = openTrades.find((t) => t.ticker === key);
-  if (!trade) {
+  const historyRecord = closeTradeTxn(key, closedPrice);
+  if (!historyRecord) {
     return res.status(404).json({ error: 'Open trade not found' });
   }
-
-  const historyRecord = {
-    ticker: trade.ticker,
-    name: trade.name,
-    signal: trade.signal,
-    analysis: trade.analysis,
-    sheetName: trade.sheetName,
-    direction: trade.direction,
-    entryPrice: trade.entryPrice,
-    closedPrice,
-    resultPercent: computeResultPercent(trade.direction, trade.entryPrice, closedPrice),
-    openedAt: trade.openedAt,
-    closedAt: new Date().toISOString(),
-  };
-
-  writeJsonFile(OPEN_TRADES_FILE, openTrades.filter((t) => t.ticker !== key));
-  const history = readJsonFile(HISTORY_FILE);
-  history.push(historyRecord);
-  writeJsonFile(HISTORY_FILE, history);
-
   res.json(historyRecord);
 });
 
 app.get('/api/trade-history', (req, res) => {
-  const list = readJsonFile(HISTORY_FILE);
-  list.sort((a, b) => new Date(b.closedAt) - new Date(a.closedAt));
-  res.json(list);
+  const rows = db.prepare('SELECT * FROM trade_history ORDER BY closed_at DESC').all();
+  res.json(rows.map(historyRowToJson));
 });
 
 app.listen(PORT, () => {
