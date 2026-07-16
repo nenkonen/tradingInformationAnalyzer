@@ -19,6 +19,7 @@
   let uploads = [];
   let currentRecord = null;
   let openTradeTickers = new Set();
+  let consideredTickers = new Set();
 
   const dateFormatter = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
@@ -109,50 +110,43 @@
     return td;
   }
 
-  function makeStarCell(stock) {
+  function makeConsiderCell(stock) {
     const td = document.createElement('td');
     td.className = 'star-cell';
 
     const btn = document.createElement('button');
     btn.type = 'button';
     const isOpen = !!stock.ticker && openTradeTickers.has(stock.ticker);
-    btn.className = 'star-toggle' + (isOpen ? ' starred' : '');
-    btn.textContent = '★';
-    btn.disabled = !stock.ticker || isOpen;
+    const isConsidered = !!stock.ticker && consideredTickers.has(stock.ticker);
+    btn.className = 'consider-toggle' + (isConsidered || isOpen ? ' considered' : '');
+    btn.textContent = '🔖';
+    btn.disabled = !stock.ticker || isOpen || isConsidered;
     btn.title = !stock.ticker
       ? 'No ticker to trade'
       : isOpen
         ? 'Open trade — close it from Current Trades'
-        : 'Open a trade for this stock';
+        : isConsidered
+          ? 'Already added to Trade Consideration'
+          : 'Add to Trade Consideration';
     btn.stockData = stock;
 
     td.appendChild(btn);
     return td;
   }
 
-  async function openNewTrade(btn) {
+  async function addToConsideration(btn) {
     const stock = btn.stockData;
-    const values = await window.openFormModal({
-      title: `New trade — ${stock.ticker}`,
-      fields: [
-        { name: 'direction', label: 'Direction', type: 'select', options: ['Long', 'Short'] },
-        { name: 'entryPrice', label: 'Entry price', type: 'number', step: '0.01', min: '0' },
-      ],
-      okLabel: 'OK',
-    });
-    if (!values) return;
-
     btn.disabled = true;
     try {
-      const res = await fetch('/api/trades', {
+      const res = await fetch('/api/considerations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...stock, direction: values.direction, entryPrice: values.entryPrice }),
+        body: JSON.stringify(stock),
       });
-      if (!res.ok) throw new Error('Failed to open trade');
-      openTradeTickers.add(stock.ticker);
-      btn.classList.add('starred');
-      btn.title = 'Open trade — close it from Current Trades';
+      if (!res.ok) throw new Error('Failed to add to Trade Consideration');
+      consideredTickers.add(stock.ticker);
+      btn.classList.add('considered');
+      btn.title = 'Already added to Trade Consideration';
     } catch (err) {
       console.error(err);
       btn.disabled = false;
@@ -160,9 +154,9 @@
   }
 
   tableBody.addEventListener('click', (e) => {
-    const btn = e.target.closest('.star-toggle');
+    const btn = e.target.closest('.consider-toggle');
     if (!btn || btn.disabled) return;
-    openNewTrade(btn);
+    addToConsideration(btn);
   });
 
   async function loadOpenTrades() {
@@ -170,6 +164,13 @@
     if (!res.ok) return;
     const list = await res.json();
     openTradeTickers = new Set(list.map((t) => t.ticker));
+  }
+
+  async function loadConsiderations() {
+    const res = await fetch('/api/considerations');
+    if (!res.ok) return;
+    const list = await res.json();
+    consideredTickers = new Set(list.map((c) => c.ticker));
   }
 
   function openSheet(sheetName) {
@@ -186,7 +187,7 @@
       const stock = { ticker: ticker.toUpperCase(), name, price, signal, analysis, sheetName };
 
       const tr = document.createElement('tr');
-      tr.appendChild(makeStarCell(stock));
+      tr.appendChild(makeConsiderCell(stock));
       tr.appendChild(makeCell(ticker, 'ticker-cell'));
       tr.appendChild(makeCell(name));
       tr.appendChild(makeCell(price));
@@ -268,7 +269,7 @@
   backToList.addEventListener('click', () => showView(listView));
   backToSheets.addEventListener('click', () => showView(sheetView));
 
-  Promise.all([fetchUploads(), loadOpenTrades()]).catch(() => {
+  Promise.all([fetchUploads(), loadOpenTrades(), loadConsiderations()]).catch(() => {
     emptyMessage.textContent = 'Could not load uploads. Please refresh the page.';
     emptyMessage.hidden = false;
   });
