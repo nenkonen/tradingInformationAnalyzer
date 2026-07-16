@@ -32,6 +32,16 @@ CREATE TABLE IF NOT EXISTS uploads (
   sheets TEXT
 );
 
+CREATE TABLE IF NOT EXISTS considerations (
+  ticker TEXT PRIMARY KEY,
+  name TEXT,
+  price TEXT,
+  signal TEXT,
+  analysis TEXT,
+  sheet_name TEXT,
+  considered_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS upload_stocks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   upload_id TEXT NOT NULL REFERENCES uploads(id),

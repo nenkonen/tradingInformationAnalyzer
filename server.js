@@ -91,6 +91,18 @@ function openTradeRowToJson(row) {
   };
 }
 
+function considerationRowToJson(row) {
+  return {
+    ticker: row.ticker,
+    name: row.name,
+    price: row.price,
+    signal: row.signal,
+    analysis: row.analysis,
+    sheetName: row.sheet_name,
+    consideredAt: row.considered_at,
+  };
+}
+
 function historyRowToJson(row) {
   return {
     ticker: row.ticker,
@@ -120,6 +132,14 @@ const insertOpenTradeStmt = db.prepare(`
 const insertHistoryStmt = db.prepare(`
   INSERT INTO trade_history (ticker, name, signal, analysis, sheet_name, direction, entry_price, closed_price, result_percent, opened_at, closed_at)
   VALUES (@ticker, @name, @signal, @analysis, @sheetName, @direction, @entryPrice, @closedPrice, @resultPercent, @openedAt, @closedAt)
+`);
+
+const insertConsiderationStmt = db.prepare(`
+  INSERT INTO considerations (ticker, name, price, signal, analysis, sheet_name, considered_at)
+  VALUES (@ticker, @name, @price, @signal, @analysis, @sheetName, @consideredAt)
+  ON CONFLICT(ticker) DO UPDATE SET
+    name = excluded.name, price = excluded.price, signal = excluded.signal,
+    analysis = excluded.analysis, sheet_name = excluded.sheet_name
 `);
 
 const insertUploadStockStmt = db.prepare(`
@@ -232,6 +252,41 @@ app.get('/api/uploads/:id', (req, res) => {
     uploadedAt: row.uploaded_at,
     sheets: JSON.parse(row.sheets),
   });
+});
+
+app.get('/api/considerations', (req, res) => {
+  const rows = db.prepare('SELECT * FROM considerations ORDER BY considered_at DESC').all();
+  res.json(rows.map(considerationRowToJson));
+});
+
+app.post('/api/considerations', (req, res) => {
+  const { ticker, name, price, signal, analysis, sheetName } = req.body || {};
+  const key = String(ticker || '').trim().toUpperCase();
+  if (!key) {
+    return res.status(400).json({ error: 'Ticker is required' });
+  }
+
+  const record = {
+    ticker: key,
+    name: name != null ? String(name) : '',
+    price: price != null ? price : '',
+    signal: signal != null ? String(signal) : '',
+    analysis: analysis != null ? String(analysis) : '',
+    sheetName: sheetName != null ? String(sheetName) : '',
+    consideredAt: new Date().toISOString(),
+  };
+
+  insertConsiderationStmt.run(record);
+  res.json(record);
+});
+
+app.delete('/api/considerations/:ticker', (req, res) => {
+  const key = String(req.params.ticker || '').trim().toUpperCase();
+  const result = db.prepare('DELETE FROM considerations WHERE ticker = ?').run(key);
+  if (result.changes === 0) {
+    return res.status(404).json({ error: 'Consideration not found' });
+  }
+  res.json({ ticker: key });
 });
 
 app.get('/api/trades', (req, res) => {

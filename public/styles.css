@@ -350,6 +350,37 @@ h1 {
   opacity: 0.4;
 }
 
+/* Consider toggle */
+
+.consider-toggle {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background-color: #e5e7eb;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.consider-toggle:hover:not(:disabled) {
+  background-color: #d1d5db;
+  transform: scale(1.08);
+}
+
+.consider-toggle.considered {
+  background-color: #bfdbfe;
+}
+
+.consider-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 /* Direction badge */
 
 .direction-badge {

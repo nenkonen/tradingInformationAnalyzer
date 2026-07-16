@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Trade Consideration</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <nav class="site-nav">
+      <a href="index.html">Home</a>
+      <a href="current-trades.html">Current Trades</a>
+      <a href="trade-consideration.html" class="active">Trade Consideration</a>
+      <a href="potential-trades.html">Potential Trades</a>
+      <a href="trade-history.html">Trade History</a>
+    </nav>
+    <h1>Trade Consideration</h1>
+
+    <div class="table-wrapper">
+      <table id="consideration-table" class="stock-table">
+        <thead>
+          <tr>
+            <th class="star-col"></th>
+            <th>Ticker</th>
+            <th>Name</th>
+            <th>Price</th>
+            <th>Signal</th>
+            <th>Analysis</th>
+          </tr>
+        </thead>
+        <tbody id="consideration-table-body"></tbody>
+      </table>
+    </div>
+    <p id="empty-message" class="empty-message" hidden>No stocks under consideration yet. Go to Potential Trades and click the bookmark on a stock to add it here.</p>
+  </div>
+
+  <script src="modal.js"></script>
+  <script src="trade-consideration.js"></script>
+</body>
+</html>
